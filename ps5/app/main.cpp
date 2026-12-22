@@ -627,11 +627,11 @@ void write_report(ReportJob job) {
     }
     char status[256];
     if (ok) {
-        std::snprintf(status, sizeof(status), "Saved to %s%s, %zu KB", path.c_str(),
-                      usb.empty() ? "" : (" and " + usb + "/PS5LM-debug-report.txt").c_str(), (text.size() + 1023) / 1024);
+        std::snprintf(status, sizeof(status), "已保存到 %s%s，%zu KB", path.c_str(),
+                      usb.empty() ? "" : (" 及 " + usb + "/PS5LM-debug-report.txt").c_str(), (text.size() + 1023) / 1024);
     } else {
-        std::snprintf(status, sizeof(status), "Failed: cannot write %s%s", path.c_str(),
-                      usb.empty() ? "" : ("; saved to " + usb + "/PS5LM-debug-report.txt").c_str());
+        std::snprintf(status, sizeof(status), "失败：无法写入 %s%s", path.c_str(),
+                      usb.empty() ? "" : ("；已另存到 " + usb + "/PS5LM-debug-report.txt").c_str());
     }
     ps5lm::log_line("debug report: %s\n", status);
     notify((std::string("PS5LM: debug report ") + (ok ? "saved to " + path : status)).c_str());
@@ -992,7 +992,7 @@ int main(int, char **) {
     };
     // The splash at once, so a restart for a model is never a black screen.
     if (ui_ok) {
-        dash.set_busy("Starting", "Opening the GPU and reading the models");
+        dash.set_busy("启动中", "正在打开 GPU 并读取模型");
         render();
         display.swap();
     }
@@ -1085,8 +1085,8 @@ int main(int, char **) {
         for (uint64_t n = 0;; ++n) {
             const bool failed = stopped.load(std::memory_order_acquire);
             if (ui_ok) {
-                dash.set_busy(failed ? "Fleet worker stopped" : "Experimental fleet RPC worker",
-                    failed ? worker_error : fleet.endpoint + " - no authentication; isolated LAN only");
+                dash.set_busy(failed ? "Fleet 工作线程已停止" : "实验性 Fleet RPC 工作线程",
+                    failed ? worker_error : fleet.endpoint + " - 无认证；仅限隔离局域网");
                 quiet.clear();
                 dash.update(hui::InputFrame{}, 1.0f / 60.0f, quiet);
                 render();
@@ -1176,7 +1176,7 @@ int main(int, char **) {
             stats.set_model(pending);
             stats.set_state(ServerState::loading);
         }
-        stats.set_phase("Opening the GPU and reading the models");
+        stats.set_phase("正在打开 GPU 并读取模型");
     }
 
     // The slow part on a thread of its own (the GPU opening, every model's
@@ -1343,8 +1343,8 @@ int main(int, char **) {
                 std::ofstream(g_files.choice) << models.running << "\n";
                 std::ofstream(g_files.text_only) << models.running << "\n";
                 notify("PS5LM: the image projector did not load; loading the model text only");
-                dash.set_busy("Loading " + base_name(models.running) + " text only",
-                              "Its image projector did not load, see " + g_files.llama_log);
+                dash.set_busy("正在加载 " + base_name(models.running) + "（仅文本）",
+                              "图像投影器未加载，见 " + g_files.llama_log);
                 restart_at = n + 3;
             } else {
                 notify(("PS5LM: the server stopped, see " + g_files.llama_log).c_str());
@@ -1480,9 +1480,9 @@ int main(int, char **) {
         // A settings rescan in the background: say so until it lands.
         if (models.poll_rescan(stats) && models.scan_shown) {
             char text[96];
-            std::snprintf(text, sizeof(text), "Planning every model again for %uk tokens and the %s cache",
+            std::snprintf(text, sizeof(text), "正在按 %uk token 与 %s 缓存重新规划所有模型",
                           models.settings.ctx_cap / 1024, models.settings.kv_type.c_str());
-            dash.set_busy("Applying the new limits", text);
+            dash.set_busy("正在应用新限制", text);
             rescanning = true;
         } else if (rescanning) {
             rescanning = false;
@@ -1520,8 +1520,8 @@ int main(int, char **) {
                 std::ofstream(g_files.choice) << models.running << "\n";
                 ps5lm::log_line("restarting %s with the introspection API %s\n", models.running.c_str(),
                             models.settings.introspect ? "on" : "off");
-                dash.set_busy(std::string(models.settings.introspect ? "Opening" : "Closing") + " the logits and activations API",
-                              "The app restarts with " + base_name(models.running));
+                dash.set_busy(std::string(models.settings.introspect ? "正在打开" : "正在关闭") + " Logits 与激活值 API",
+                              "app 将带着 " + base_name(models.running) + " 重启");
                 restart_at = n + 3;
             }
         }
@@ -1564,7 +1564,7 @@ int main(int, char **) {
                 if (market.jobs(req.repo, req.file, dir, &jobs) && market.enqueue(jobs, free_gib(dir))) {
                     std::ofstream(g_files.choice) << "none\n";
                     ps5lm::log_line("restarting to download %s/%s without a model\n", jobs[0].repo.c_str(), jobs[0].file.c_str());
-                    dash.set_busy("Unloading " + base_name(models.running), "The app restarts without it, then the download starts");
+                    dash.set_busy("正在卸载 " + base_name(models.running), "app 将卸载后重启，随后开始下载");
                     restart_at = n + 3;
                 }
                 break;
@@ -1590,7 +1590,7 @@ int main(int, char **) {
                 std::ofstream(g_files.choice) << models.running << "\n";
             }
             ps5lm::log_line("restarting to ask for /data again\n");
-            dash.set_busy("Starting again", "PS5LM asks the HEN for full storage once more");
+            dash.set_busy("正在重新启动", "PS5LM 再次向 HEN 请求完整存储");
             restart_at = n + 3;
         }
         // A debug report, on a thread of its own: the ports and the kernel log
@@ -1603,7 +1603,7 @@ int main(int, char **) {
             }
             {
                 std::lock_guard<std::mutex> lock(g_report_mutex);
-                g_report_status = "Writing the report";
+                g_report_status = "正在写入报告";
             }
             ReportJob job{ stats.snapshot(), market.snapshot().downloads, models.settings,
                            storage_line(data), data_root() };
@@ -1666,11 +1666,11 @@ int main(int, char **) {
             ps5lm::log_line("restarting for %s\n", req.kind == Dashboard::Request::load ? req.path.c_str() : "no model");
             const bool loaded = !models.running.empty();
             if (req.kind == Dashboard::Request::load) {
-                dash.set_busy(loaded ? "Switching models" : "Loading " + base_name(req.path),
-                              loaded ? "Unloading " + base_name(models.running) + ", then the app restarts with " + base_name(req.path)
-                                     : "The app restarts to give the model the whole memory");
+                dash.set_busy(loaded ? "正在切换模型" : "正在加载 " + base_name(req.path),
+                              loaded ? "正在卸载 " + base_name(models.running) + "，随后 app 将带着 " + base_name(req.path) + " 重启"
+                                     : "app 将重启，把全部内存交给模型");
             } else {
-                dash.set_busy("Unloading " + base_name(models.running), "The app restarts without a model, about 30 seconds");
+                dash.set_busy("正在卸载 " + base_name(models.running), "app 将不带模型重启，约 30 秒");
             }
             restart_at = n + 3;  // three frames with the busy screen on the TV first
         }
