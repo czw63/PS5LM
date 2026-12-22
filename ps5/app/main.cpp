@@ -1214,6 +1214,16 @@ int main(int, char **) {
             model_part.model_gib = info.file_bytes / 1073741824.0;
             model_part.model_file = path;
             model_part.args = args;
+            // app-args overrides the planner, so the dashboard's context meter
+            // has no planner Plan to read -c from; take it from the args.
+            for (size_t i = 0; i + 1 < args.size(); ++i) {
+                if (args[i] != "-c" && args[i] != "--ctx-size") continue;
+                char * end = nullptr;
+                const unsigned long long n = std::strtoull(args[i + 1].c_str(), &end, 10);
+                if (end != args[i + 1].c_str() && *end == '\0' && n > 0 && n <= 0xffffffffull) {
+                    model_part.ctx = (uint32_t) n;
+                }
+            }
             ps5lm::log_line("app-args.txt overrides the planner\n");
         } else {
             auto chosen = read_lines(g_files.choice);
