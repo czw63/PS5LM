@@ -137,6 +137,13 @@ jobs:
           name: ps5lm-package
           path: build/release/ps5lm-app-v*.zip*
           if-no-files-found: error
+      - name: Save PPR eboot for the APR package
+        if: env.PS5LM_RELEASE_UI == 'ON'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ps5lm-eboot-ppr
+          path: build/app-ps5/eboot-ppr.bin
+          if-no-files-found: error
       - name: State the full-build validation boundary
         if: always()
         run: |
@@ -161,3 +168,4 @@ jobs:
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: 'ps5lm-app-v*.zip'
+
