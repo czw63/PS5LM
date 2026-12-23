@@ -1,0 +1,85 @@
+diff --git a/src/llama-moe-cache.cpp b/src/llama-moe-cache.cpp
+--- a/src/llama-moe-cache.cpp
++++ b/src/llama-moe-cache.cpp
+@@ -704,13 +704,49 @@
+         }
+         std::vector<size_t> n_tensors(devices.size(), 0);
+         size_t n_tensors_host = 0;
+-        for (group & g : groups) {
+-            const device & d = devices[g.id];
++        // water-filling: every group first gets the slots one ubatch can touch, so a group with one
++        // layer is not starved by the proportional split; the remainder is split by expert size as before.
++        std::vector<size_t> device_budget(devices.size(), 0);
++        std::vector<size_t> device_min(devices.size(), 0);
++        std::vector<int32_t> group_need(groups.size(), 0);
++        for (size_t ig = 0; ig < groups.size(); ++ig) {
++            group & g = groups[ig];
++            const int32_t n_expert  = g.ref[0]->ne[2];
++            const int32_t max_slots = g.layers.size()*n_expert;
++            group_need[ig] = std::min<int32_t>((int32_t) std::min<int64_t>((int64_t) max_batch*n_expert_used, n_expert), max_slots);
++            device_min[g.id] += alloc_size(g, group_need[ig]);
++        }
++        for (size_t id = 0; id < devices.size(); ++id) {
++            const device & d = devices[id];
++            if (d.host_bytes == 0) {
++                continue;
++            }
++            device_budget[id] = (size_t) ((double) size*d.split/split_sum);
++        }
++        // if the minimums do not fit in a device, that device keeps the old proportional split and
++        // the check below reports what is missing (min_size_mib)
++        std::vector<bool> waterfill(devices.size(), false);
++        for (size_t id = 0; id < devices.size(); ++id) {
++            waterfill[id] = device_min[id] <= device_budget[id];
++        }
++        for (size_t ig = 0; ig < groups.size(); ++ig) {
++            group & g = groups[ig];
+             const int32_t n_expert  = g.ref[0]->ne[2];
+-            const size_t  budget    = (size_t) ((double) size*d.split/split_sum*g.host_bytes/d.host_bytes);
+             const int32_t max_slots = g.layers.size()*n_expert;
+-            while (g.n_slots < max_slots && alloc_size(g, g.n_slots + 1) <= budget) {
+-                g.n_slots++;
++            if (waterfill[g.id]) {
++                g.n_slots = group_need[ig];
++                const size_t rest  = device_budget[g.id] - device_min[g.id];
++                const size_t extra = (size_t) ((double) rest*g.host_bytes/devices[g.id].host_bytes);
++                const size_t budget = alloc_size(g, g.n_slots) + extra;
++                while (g.n_slots < max_slots && alloc_size(g, g.n_slots + 1) <= budget) {
++                    g.n_slots++;
++                }
++            } else {
++                const device & d = devices[g.id];
++                const size_t budget = (size_t) ((double) size*d.split/split_sum*g.host_bytes/d.host_bytes);
++                while (g.n_slots < max_slots && alloc_size(g, g.n_slots + 1) <= budget) {
++                    g.n_slots++;
++                }
+             }
+             if (g.n_slots < n_expert_used) {
+                 if (get_stream_src(g.ref[0], nullptr)) {
+@@ -1064,13 +1100,22 @@
+ 
+     // the smallest cache size, in MiB as --moe-cache-mib takes it, that gives each group the slots of a ubatch of n_tokens tokens
+     size_t min_size_mib(int64_t n_tokens) const {
++        // water-filling: the size whose pass 1 gives every group the slots of n_tokens
+         double res = 0.0;
++        std::vector<size_t> device_min(devices.size(), 0);
+         for (const group & g : groups) {
+-            const device & d = devices[g.id];
+             const int32_t n_slots = (int32_t) std::min<int64_t>(n_tokens*n_expert_used, g.ref[0]->ne[2]);
+-            // the share of the budget that the group gets, see the constructor
+-            const double share = d.split/split_sum*g.host_bytes/d.host_bytes;
+-            res = std::max(res, (alloc_size(g, n_slots) + 1)/share);
++            device_min[g.id] += alloc_size(g, n_slots);
++        }
++        for (size_t id = 0; id < devices.size(); ++id) {
++            if (device_min[id] == 0) {
++                continue;
++            }
++            const device & d = devices[id];
++            const double frac = d.split/split_sum;
++            if (frac > 0.0) {
++                res = std::max(res, (double) device_min[id]/frac);
++            }
+         }
+         return (size_t) std::ceil(res/1024.0/1024.0);
+     }
